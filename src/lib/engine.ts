@@ -283,12 +283,28 @@ export function replan(state: AppState, today: Day): AppState {
   return ensurePlans({ ...state, plans }, today)
 }
 
+function consistencyDayDone(state: AppState, goal: ConsistencyGoal, day: Day, plan: Plan): boolean {
+  return Object.entries(goalExercises(goal)).some(([id]) => {
+    const level = plan.tracks[trackKey(goal, id)]
+    if (level === undefined) return false
+    const asked = Math.min(roundTo(level, unitOf(state, id)), plan.targets[id] ?? Infinity)
+    return doneOn(state, day, id) >= asked - EPS
+  })
+}
+
 /** Share of today's targets that is done, 0 to 1; null when nothing is asked. */
 export function dayProgress(state: AppState, day: Day): number | null {
-  const targets = Object.entries(state.plans[day]?.targets ?? {})
-  if (!targets.length) return null
-  const sum = targets.reduce((s, [id, t]) => s + Math.min(1, doneOn(state, day, id) / t), 0)
-  return sum >= targets.length - EPS ? 1 : sum / targets.length
+  const plan = state.plans[day]
+  const targets = Object.entries(plan?.targets ?? {})
+  if (!targets.length || !plan) return null
+  const owners = (id: string) => state.goals.filter((goal) => trackKey(goal, id) in plan.tracks)
+  const regular = targets.filter(([id]) => owners(id).some((goal) => goal.type !== 'consistency') || owners(id).length === 0)
+  const habits = state.goals.filter(
+    (goal): goal is ConsistencyGoal => goal.type === 'consistency' && Object.keys(goalExercises(goal)).some((id) => trackKey(goal, id) in plan.tracks),
+  )
+  const done = regular.reduce((s, [id, target]) => s + Math.min(1, doneOn(state, day, id) / target), 0) + habits.filter((goal) => consistencyDayDone(state, goal, day, plan)).length
+  const total = regular.length + habits.length
+  return done >= total - EPS ? 1 : done / total
 }
 
 export function stagesDone(state: AppState): number {

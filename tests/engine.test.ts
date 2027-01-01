@@ -185,6 +185,19 @@ test('stages count only fully finished days', () => {
   assert.equal(dayProgress(state, addDays(MON, 1)), 0.5)
 })
 
+test('a habit day is finished by any one of its targets', () => {
+  const planned = ensurePlans(base([habit]), MON)
+  const state = log(planned, MON, 'walk', planned.plans[MON].targets.walk)
+  assert.equal(dayProgress(state, MON), 1)
+})
+
+test('a habit day still counts a separate goal target', () => {
+  const planned = ensurePlans(base([habit, reach()]), MON)
+  const state = log(planned, MON, 'walk', planned.plans[MON].targets.walk)
+  assert.equal(dayProgress(state, MON), 0.5)
+  assert.equal(dayProgress(log(state, MON, 'push', planned.plans[MON].targets.push), MON), 1)
+})
+
 test('a backup round-trips and a broken one is refused', () => {
   const { state } = live(base([reach(), volume(), habit]), 5, 1)
   assert.deepEqual(parseState(JSON.stringify(state)), state)
